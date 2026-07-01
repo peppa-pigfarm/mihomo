@@ -88,6 +88,53 @@ func (c *Config) EffectiveMode(hasReality bool) string {
 	return "packet-up"
 }
 
+var extensions = []string{
+	".bin",
+	".dat",
+	".7z",
+	".map",
+	".zip",
+	".cfg",
+	".log",
+	".bck",
+	".arc",
+	".tmp",
+	".wal",
+}
+
+func randInt(n int) (int, error) {
+	if n <= 0 {
+		return 0, fmt.Errorf("invalid n: %d", n)
+	}
+	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		return 0, err
+	}
+	return int(v.Int64()), nil
+}
+
+func randomFilename() (string, error) {
+	length, err := randInt(4)
+	if err != nil {
+		return "", err
+	}
+	length += 4
+
+	buf := make([]byte, length)
+	if _, err := io.ReadFull(rand.Reader, buf); err != nil {
+		return "", err
+	}
+
+	name := base64.RawURLEncoding.EncodeToString(buf)
+
+	ext, err := randInt(len(extensions))
+	if err != nil {
+		return "", err
+	}
+
+	return name + extensions[ext], nil
+}
+
 func (c *Config) NormalizedPath() string {
 	path := c.Path
 	if path == "" {
@@ -99,6 +146,15 @@ func (c *Config) NormalizedPath() string {
 	if !strings.HasSuffix(path, "/") {
 		path += "/"
 	}
+
+	// Append random filename to path
+	if c.GetNormalizedSessionPlacement() != PlacementPath {
+		name, err := randomFilename()
+		if err == nil {
+			path += name
+		}
+	}
+
 	return path
 }
 
