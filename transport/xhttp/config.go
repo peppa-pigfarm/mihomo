@@ -125,7 +125,7 @@ func (c *Config) NormalizedPath() string {
         }
 
         if c.GetNormalizedSessionPlacement() != PlacementPath &&
-            c.GetNormalizedSeqPlacement() == PlacementPath {
+            c.GetNormalizedSeqPlacement() != PlacementPath {
             path += randomFilename()
         }
 
