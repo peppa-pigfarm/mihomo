@@ -22,6 +22,21 @@ const (
 	PlacementAuto          = "auto"
 )
 
+const filenameLetters = "abcdefghijklmnopqrstuvwxyz0123456789"
+var filenameExtensions = [...]string{
+	".bin",
+	".dat",
+	".7z",
+	".map",
+	".zip",
+	".cfg",
+	".log",
+	".bck",
+	".arc",
+	".tmp",
+	".wal",
+}
+
 type Config struct {
 	Host                 string
 	Path                 string
@@ -80,6 +95,16 @@ func (c *Config) EffectiveMode(hasReality bool) string {
 	return "packet-up"
 }
 
+func randomFilename() string {
+	length := rand.Intn(5) + 5 // 5..8 символов
+	buf := make([]byte, length)
+	for i := range buf {
+		buf[i] = filenameLetters[rand.Intn(len(filenameLetters))]
+	}
+	ext := filenameExtensions[rand.Intn(len(filenameExtensions))]
+	return string(buf) + ext
+}
+
 func (c *Config) NormalizedPath() string {
 	path := c.Path
 	if path == "" {
@@ -90,6 +115,9 @@ func (c *Config) NormalizedPath() string {
 	}
 	if !strings.HasSuffix(path, "/") {
 		path += "/"
+	}
+	if c.GetNormalizedSessionPlacement() != PlacementPath {
+		path += randomFilename()
 	}
 	return path
 }
