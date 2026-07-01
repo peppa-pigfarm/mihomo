@@ -22,6 +22,21 @@ const (
 	PlacementAuto          = "auto"
 )
 
+const filenameLetters = "abcdefghijklmnopqrstuvwxyz0123456789"
+var filenameExtensions = [...]string{
+	".bin",
+	".dat",
+	".7z",
+	".map",
+	".zip",
+	".cfg",
+	".log",
+	".bck",
+	".arc",
+	".tmp",
+	".wal",
+}
+
 type Config struct {
 	Host                 string
 	Path                 string
@@ -49,6 +64,9 @@ type Config struct {
 	ScMinPostsIntervalMs string
 	ReuseConfig          *ReuseConfig
 	DownloadConfig       *Config
+    // Path randomization
+    computedPath         string
+    computedPathOnce     sync.Once
 }
 
 type ReuseConfig struct {
@@ -80,18 +98,40 @@ func (c *Config) EffectiveMode(hasReality bool) string {
 	return "packet-up"
 }
 
+func randomFilename() string {
+	length := rand.Intn(5) + 5 // 5..9 symbols
+
+	buf := make([]byte, length)
+	for i := range buf {
+		buf[i] = filenameLetters[rand.Intn(len(filenameLetters))]
+	}
+
+	ext := filenameExtensions[rand.Intn(len(filenameExtensions))]
+	return string(buf) + ext
+}
+
 func (c *Config) NormalizedPath() string {
-	path := c.Path
-	if path == "" {
-		path = "/"
-	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	if !strings.HasSuffix(path, "/") {
-		path += "/"
-	}
-	return path
+    c.computedPathOnce.Do(func() {
+        path := c.Path
+        if path == "" {
+            path = "/"
+        }
+        if !strings.HasPrefix(path, "/") {
+            path = "/" + path
+        }
+        if !strings.HasSuffix(path, "/") {
+            path += "/"
+        }
+
+        if c.GetNormalizedSessionPlacement() != PlacementPath &&
+            c.GetNormalizedSeqPlacement() == PlacementPath {
+            path += randomFilename()
+        }
+
+        c.computedPath = path
+    })
+
+    return c.computedPath
 }
 
 func (c *Config) GetRequestHeader() http.Header {
