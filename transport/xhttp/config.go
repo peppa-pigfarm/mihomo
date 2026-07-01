@@ -38,6 +38,12 @@ var filenameExtensions = [...]string{
 	".wal",
 }
 
+type FilenameRotate struct {
+    Once                sync.Once
+    MaxCount            int
+    Count               int
+}
+
 type Config struct {
 	Host                 string
 	Path                 string
@@ -66,8 +72,9 @@ type Config struct {
 	ReuseConfig          *ReuseConfig
 	DownloadConfig       *Config
     // Path randomization
-    computedPath         string
-    computedPathOnce     sync.Once
+    filename             string
+    filenameMutex        sync.Mutex
+    filenameRotate       FilenameRotate
 }
 
 type ReuseConfig struct {
@@ -112,27 +119,39 @@ func randomFilename() string {
 }
 
 func (c *Config) NormalizedPath() string {
-    c.computedPathOnce.Do(func() {
-        path := c.Path
-        if path == "" {
-            path = "/"
-        }
-        if !strings.HasPrefix(path, "/") {
-            path = "/" + path
-        }
-        if !strings.HasSuffix(path, "/") {
-            path += "/"
+    path := c.Path
+    if path == "" {
+        path = "/"
+    }
+    if !strings.HasPrefix(path, "/") {
+        path = "/" + path
+    }
+    if !strings.HasSuffix(path, "/") {
+        path += "/"
+    }
+
+    if c.GetNormalizedSessionPlacement() != PlacementPath &&
+        c.GetNormalizedSeqPlacement() != PlacementPath {
+
+        c.filenameMutex.Lock()
+        defer c.filenameMutex.Unlock()
+
+        c.filenameRotate.Once.Do(func() {
+            c.filenameRotate.MaxCount = 20
+            c.filenameRotate.Count = 0
+        })
+
+        if c.filename == "" ||
+            c.filenameRotate.Count >= c.filenameRotate.MaxCount {
+            c.filename = randomFilename()
+            c.filenameRotate.Count = 0
         }
 
-        if c.GetNormalizedSessionPlacement() != PlacementPath &&
-            c.GetNormalizedSeqPlacement() != PlacementPath {
-            path += randomFilename()
-        }
+        c.filenameRotate.Count++
+        path += c.filename
+    }
 
-        c.computedPath = path
-    })
-
-    return c.computedPath
+    return path
 }
 
 func (c *Config) GetRequestHeader() http.Header {
