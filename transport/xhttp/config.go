@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+    "sync"
 
 	"github.com/metacubex/mihomo/common/utils"
 
@@ -27,6 +28,21 @@ const (
 	PlacementBody          = "body"
 	PlacementAuto          = "auto"
 )
+
+const filenameLetters = "abcdefghijklmnopqrstuvwxyz0123456789"
+var filenameExtensions = [...]string{
+	".bin",
+	".dat",
+	".7z",
+	".map",
+	".zip",
+	".cfg",
+	".log",
+	".bck",
+	".arc",
+	".tmp",
+	".wal",
+}
 
 type Config struct {
 	Host                 string
@@ -57,6 +73,9 @@ type Config struct {
 	ScMinPostsIntervalMs string
 	ReuseConfig          *ReuseConfig
 	DownloadConfig       *Config
+    // Path randomization
+    computedPath         string
+    computedPathOnce     sync.Once
 }
 
 type ReuseConfig struct {
@@ -88,18 +107,40 @@ func (c *Config) EffectiveMode(hasReality bool) string {
 	return "packet-up"
 }
 
+func randomFilename() string {
+    length := randv2.IntN(5) + 5 // 5..9 symbols
+
+    buf := make([]byte, length)
+    for i := range buf {
+        buf[i] = filenameLetters[randv2.IntN(len(filenameLetters))]
+    }
+
+    ext := filenameExtensions[randv2.IntN(len(filenameExtensions))]
+    return string(buf) + ext
+}
+
 func (c *Config) NormalizedPath() string {
-	path := c.Path
-	if path == "" {
-		path = "/"
-	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	if !strings.HasSuffix(path, "/") {
-		path += "/"
-	}
-	return path
+    c.computedPathOnce.Do(func() {
+        path := c.Path
+        if path == "" {
+            path = "/"
+        }
+        if !strings.HasPrefix(path, "/") {
+            path = "/" + path
+        }
+        if !strings.HasSuffix(path, "/") {
+            path += "/"
+        }
+
+        if c.GetNormalizedSessionPlacement() != PlacementPath &&
+            c.GetNormalizedSeqPlacement() == PlacementPath {
+            path += randomFilename()
+        }
+
+        c.computedPath = path
+    })
+
+    return c.computedPath
 }
 
 func (c *Config) GetRequestHeader() http.Header {
