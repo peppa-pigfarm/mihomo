@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+    "sync"
 
 	"github.com/metacubex/http"
 )
