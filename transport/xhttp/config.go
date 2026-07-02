@@ -121,7 +121,7 @@ func randomFilename() string {
 }
 
 func (c *Config) AppendFilename(path string) string {
-    c.filenameRotate.Do(func() {
+    c.filenameRotate.Once.Do(func() {
         u, err := url.Parse(c.Path)
         if err == nil {
             path = u.Path
