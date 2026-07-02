@@ -40,6 +40,7 @@ var filenameExtensions = [...]string{
 }
 
 type FilenameRotate struct {
+    Once                sync.Once
     MaxCount            int
     Count               int
     Fixed               bool
@@ -73,8 +74,6 @@ type Config struct {
 	ReuseConfig          *ReuseConfig
 	DownloadConfig       *Config
     // Path randomization
-    ParsedPath           string
-    ParsedPathOnce       sync.Once
     filename             string
     filenameMutex        sync.Mutex
     filenameRotate       FilenameRotate
@@ -121,46 +120,31 @@ func randomFilename() string {
 	return string(buf) + ext
 }
 
-func (c *Config) NormalizedPath() string {
-    c.ParsedPathOnce.Do(func() {
-        path := c.Path
-
+func (c *Config) AppendFilename(path string) string {
+    c.filenameRotate.Do(func() {
         u, err := url.Parse(c.Path)
         if err == nil {
             path = u.Path
+        }
 
-            if c.GetNormalizedSessionPlacement() != PlacementPath &&
-                c.GetNormalizedSeqPlacement() != PlacementPath {
-                if s := u.Query().Get("filenameRotate"); s != "" {
-                    if rotate, err := strconv.Atoi(s); err == nil {
-                        if rotate >= 0 {
-                            c.filenameRotate.MaxCount = rotate
-                            if rotate == 0 {
-                                c.filenameRotate.Fixed = true
-                            }
-                        }
+        if s := u.Query().Get("filenameRotate"); s != "" {
+            if rotate, err := strconv.Atoi(s); err == nil {
+                if rotate >= 0 {
+                    c.filenameRotate.MaxCount = rotate
+                    if rotate == 0 {
+                        c.filenameRotate.Fixed = true
                     }
                 }
             }
         }
-
-        if path == "" {
-            path = "/"
-        }
-        if !strings.HasPrefix(path, "/") {
-            path = "/" + path
-        }
-        if !strings.HasSuffix(path, "/") {
-            path += "/"
-        }
-
-        c.ParsedPath = path
     })
-
-    path := c.ParsedPath
 
     if c.filenameRotate.MaxCount == 0 && !c.filenameRotate.Fixed {
         return path
+    }
+
+    if !strings.HasSuffix(path, "/") {
+        path += "/"
     }
 
     c.filenameMutex.Lock()
@@ -189,6 +173,23 @@ func (c *Config) NormalizedPath() string {
     default:
         return path
     }
+}
+
+func (c *Config) NormalizedPath() string {
+    path := "/"
+
+    if u, err := url.Parse(c.Path); err == nil && u.Path != "" {
+        path = u.Path
+    }
+
+    if !strings.HasPrefix(path, "/") {
+        path = "/" + path
+    }
+    if !strings.HasSuffix(path, "/") {
+        path += "/"
+    }
+
+    return path
 }
 
 func (c *Config) GetRequestHeader() http.Header {
@@ -527,6 +528,8 @@ func (c *Config) ApplyMetaToRequest(req *http.Request, sessionId string, seqStr 
 			req.AddCookie(&http.Cookie{Name: seqKey, Value: seqStr})
 		}
 	}
+
+    req.URL.Path = c.AppendFilename(req.URL.Path)
 }
 
 func (c *Config) ExtractMetaFromRequest(req *http.Request, path string) (sessionId string, seqStr string) {
