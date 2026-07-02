@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+    "net/url"
 	"math/rand"
 	"strconv"
 	"strings"
@@ -39,9 +40,9 @@ var filenameExtensions = [...]string{
 }
 
 type FilenameRotate struct {
-    Once                sync.Once
     MaxCount            int
     Count               int
+    Fixed               bool
 }
 
 type Config struct {
@@ -72,6 +73,8 @@ type Config struct {
 	ReuseConfig          *ReuseConfig
 	DownloadConfig       *Config
     // Path randomization
+    ParsedPath           string
+    ParsedPathOnce       sync.Once
     filename             string
     filenameMutex        sync.Mutex
     filenameRotate       FilenameRotate
@@ -107,7 +110,7 @@ func (c *Config) EffectiveMode(hasReality bool) string {
 }
 
 func randomFilename() string {
-	length := rand.Intn(5) + 5 // 5..9 symbols
+	length := rand.Intn(6) + 5 // 5...10 symbols
 
 	buf := make([]byte, length)
 	for i := range buf {
@@ -119,39 +122,73 @@ func randomFilename() string {
 }
 
 func (c *Config) NormalizedPath() string {
-    path := c.Path
-    if path == "" {
-        path = "/"
+    c.ParsedPathOnce.Do(func() {
+        path := c.Path
+
+        u, err := url.Parse(c.Path)
+        if err == nil {
+            path = u.Path
+
+            if c.GetNormalizedSessionPlacement() != PlacementPath &&
+                c.GetNormalizedSeqPlacement() != PlacementPath {
+                if s := u.Query().Get("filenameRotate"); s != "" {
+                    if rotate, err := strconv.Atoi(s); err == nil {
+                        if rotate >= 0 {
+                            c.filenameRotate.MaxCount = rotate
+                            if rotate == 0 {
+                                c.filenameRotate.Fixed = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if path == "" {
+            path = "/"
+        }
+        if !strings.HasPrefix(path, "/") {
+            path = "/" + path
+        }
+        if !strings.HasSuffix(path, "/") {
+            path += "/"
+        }
+
+        c.ParsedPath = path
+    })
+
+    path := c.ParsedPath
+
+    if c.filenameRotate.MaxCount == 0 && !c.filenameRotate.Fixed {
+        return path
     }
-    if !strings.HasPrefix(path, "/") {
-        path = "/" + path
-    }
-    if !strings.HasSuffix(path, "/") {
-        path += "/"
-    }
 
-    if c.GetNormalizedSessionPlacement() != PlacementPath &&
-        c.GetNormalizedSeqPlacement() != PlacementPath {
+    c.filenameMutex.Lock()
+    defer c.filenameMutex.Unlock()
 
-        c.filenameMutex.Lock()
-        defer c.filenameMutex.Unlock()
+    switch {
+    // Fixed mode (rotate=0)
+    case c.filenameRotate.Fixed:
+        if c.filename == "" {
+            c.filename = randomFilename()
+        }
+        return path + c.filename
 
-        c.filenameRotate.Once.Do(func() {
-            c.filenameRotate.MaxCount = 20
-            c.filenameRotate.Count = 0
-        })
-
+    // Rotation mode (rotate > 0)
+    case c.filenameRotate.MaxCount > 0:
         if c.filename == "" ||
             c.filenameRotate.Count >= c.filenameRotate.MaxCount {
+
             c.filename = randomFilename()
             c.filenameRotate.Count = 0
         }
-
         c.filenameRotate.Count++
-        path += c.filename
-    }
+        return path + c.filename
 
-    return path
+    // Random filename disabled
+    default:
+        return path
+    }
 }
 
 func (c *Config) GetRequestHeader() http.Header {
