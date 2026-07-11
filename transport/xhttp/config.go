@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
     "net/url"
-	"math/rand"
 	"math/big"
 	"strconv"
 	"strings"
@@ -118,14 +117,14 @@ func (c *Config) EffectiveMode(hasReality bool) string {
 }
 
 func randomFilename() string {
-	length := rand.Intn(6) + 5 // 5...10 symbols
+	length := randv2.IntN(6) + 5 // 5...10 symbols
 
 	buf := make([]byte, length)
 	for i := range buf {
-		buf[i] = filenameLetters[rand.Intn(len(filenameLetters))]
+		buf[i] = filenameLetters[randv2.IntN(len(filenameLetters))]
 	}
 
-	ext := filenameExtensions[rand.Intn(len(filenameExtensions))]
+	ext := filenameExtensions[randv2.IntN(len(filenameExtensions))]
 	return string(buf) + ext
 }
 
