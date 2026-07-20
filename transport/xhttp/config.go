@@ -190,14 +190,16 @@ func (c *Config) NormalizedPath() string {
         path = u.Path
     }
 
-    if !strings.HasPrefix(path, "/") {
-        path = "/" + path
-    }
-    if !strings.HasSuffix(path, "/") {
-        path += "/"
-    }
-
-    return path
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	if c.GetNormalizedSessionPlacement() == PlacementPath ||
+		c.GetNormalizedSeqPlacement() == PlacementPath {
+		if path[len(path)-1] != '/' {
+			path = path + "/"
+		}
+	}
+	return path
 }
 
 func (c *Config) GetRequestHeader() http.Header {
@@ -730,7 +732,7 @@ func (c *Config) GetGenerateSessionID() (func() string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid session-length: %w", err)
 		}
-		room := roomSize(len(c.SessionTable), sessionLength.Min, sessionLength.Max)
+		room := roomSize(len(sessionTable), sessionLength.Min, sessionLength.Max)
 		// 2.1B possiblities should be enough
 		if room.Cmp(big.NewInt(2<<30)) < 0 {
 			return nil, errors.New("session-table or session-length is too small")
